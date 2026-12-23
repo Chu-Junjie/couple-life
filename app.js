@@ -11,7 +11,7 @@ function takeLink(){
  if(location.hash)history.replaceState(null,'',location.pathname)
  return h
 }
-let data=null,token='',busy=false,d=today(),tab=0,sub=0,who='',period=0,photo='',filter=0,formRev=null,offline=false,timer,polling=false,epoch=0,invite='',setup=false
+let data=null,token='',busy=false,d=today(),tab=0,sub=0,who='',period=0,photo='',filter=0,formRev=null,offline=false,timer,polling=false,epoch=0,setup=false
 const me=()=>data.users.find(x=>x.id===data.me),user=id=>data.users.find(x=>x.id===id)
 const lookup=(k,id)=>data[k].find(x=>x.id===id)
 const cats=['首页','菜单','库存','统计','我的']
@@ -64,10 +64,100 @@ function open(t,body,op='',id='',submit='保存'){
 }
 function error(t){if(modal.open){$('#error').textContent=t;$('#error').scrollIntoView({block:'nearest'})}else toast(t)}
 function welcome(msg=''){
- app.innerHTML=`<div class="welcome"><header>${logo}<span class="secure">${icon(6)} 双人私享</span></header><main class="intro"><div class="copy"><div class="kicker"><i></i>两个人的饮食手账</div><h1>今天，<br>一起吃<span>什么</span>？</h1><p>从早饭到晚餐，和喜欢的人一起安排。</p><div class="choices">${btn('login','用私人入口登录 '+icon(7),'','red')}${btn('accept','接受邀请','','outline')}</div>${msg?`<p class="bad">${e(msg)}</p>`:''}</div><img src="./table.svg" class="hero" alt="格纹餐巾上的太阳蛋番茄饭和一双筷子"></main><footer>${btn('help','第一次来，如何进入？','','text')}${btn('privacy','隐私说明','','text')}</footer></div>`
+ app.innerHTML=`<div class="welcome"><header>${logo}<span class="secure">${icon(6)} 双人私享</span></header><main class="intro"><div class="copy"><div class="kicker"><i></i>两个人的饮食手账</div><h1>今天，<br>一起吃<span>什么</span>？</h1><p>从早饭到晚餐，和喜欢的人一起安排。</p><div class="choices">${btn('create','创建房间 '+icon(7),'','red')}${btn('accept','加入房间','','outline')}</div><div class="existing">${btn('login','已有餐桌？用个人入口登录','','text')}</div>${msg?`<p class="bad">${e(msg)}</p>`:''}</div><img src="./table.svg" class="hero" alt="格纹餐巾上的太阳蛋番茄饭和一双筷子"></main><footer>${btn('help','第一次来，如何进入？','','text')}${btn('privacy','隐私说明','','text')}</footer></div>`
 }
+
+const roomPattern=/^[A-HJ-NP-Z2-9]{12}$/
+const roomLabel=s=>s.match(/.{1,4}/g).join(' ')
+function makeRoom(){
+ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+ return [...crypto.getRandomValues(new Uint8Array(12))].map(n=>alphabet[n%32]).join('')
+}
+function parseRoom(input){
+ const text=String(input||'').trim()
+ let code=text
+ if(text.includes('#room='))code=text.split('#room=').pop().split(/[&?]/)[0]
+ code=code.toUpperCase().replace(/[\s-]/g,'')
+ return roomPattern.test(code)?code:''
+}
+async function roomProof(password,room){
+ const enc=new TextEncoder()
+ const material=await crypto.subtle.importKey('raw',enc.encode(password.normalize('NFC')),'PBKDF2',false,['deriveBits'])
+ const bytes=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:enc.encode('couple-life/room/v1/'+room)},material,256)
+ return [...new Uint8Array(bytes)].map(n=>n.toString(16).padStart(2,'0')).join('')
+}
+function roomForm(op,code=''){
+ const join=op==='joinRoom',renew=op==='renewRoom'
+ const desc=join?'输入对方设置的房间密码，即可一起安排三餐。':renew?'生成新房间号和密码，原邀请立即失效。已保存的餐桌记录不变。':'设置一个只用于邀请的密码。创建后，发房间号或邀请链接给另一半。'
+ open(join?'加入房间':renew?'重设邀请':'创建房间',
+ note(desc)+(join?field('room','房间号或邀请链接',code?roomLabel(code):'','text','required placeholder="粘贴链接或填写 12 位房间号" spellcheck="false" autocomplete="off"'):'')+
+ (!renew?field('name','你的昵称（选填）','','text','maxlength="18" placeholder="稍后也可以在「我的」里设置"'):'')+
+ field('pass',join?'房间密码':'设置房间密码','','password','required minlength="6" maxlength="64" placeholder="6 至 64 个字符" autocomplete="off"')+
+ btn('reveal','显示密码','','text')+
+ note(join?'请使用自己的浏览器。每个房间限两人，邀请 24 小时内有效。':'请勿复用账号密码。邀请 24 小时内有效，只能使用一次。密码不会出现在邀请链接中。')+
+ (!renew?note('本浏览器会记住你的身份。进入后请在「我的」保存个人入口，以便更换设备。'):''),
+ op,'',join?'加入房间':renew?'生成新邀请':'创建并邀请')
+}
+function availableInvite(){return data.room&&data.users.length===1&&Date.parse(data.until)>Date.now()}
+function shareRoom(fresh=false){
+ if(!availableInvite())return roomForm('renewRoom')
+ const url=base+'#room='+data.room
+ open(fresh?'房间已创建':'邀请另一半',
+ note('把链接或房间号发给另一半，再单独告诉对方房间密码。')+
+ '<div class="roomcard"><small>房间号</small><strong id="roomNumber">'+roomLabel(data.room)+'</strong>'+btn('copyNumber','复制房间号','','text')+'</div>'+
+ '<textarea id="link" aria-label="邀请链接" readonly>'+e(url)+'</textarea>'+
+ btn('copy','复制邀请链接','','red wide')+
+ (navigator.share?btn('share','分享邀请','','wide'):'')+
+ note('仅可加入一人，有效至 '+e(new Date(data.until).toLocaleString('zh-CN'))+'。对方加入后邀请失效。')+
+ btn('renew','忘记密码？重设邀请','','text')+
+ btn('close','进入我的餐桌','','wide'))
+}
+async function submitRoom(op,p){
+ if(busy)return
+ const join=op==='joinRoom',renew=op==='renewRoom'
+ let room=join?parseRoom(p.room):makeRoom()
+ if(!room)return error('请填写 12 位房间号，或粘贴完整的邀请链接。')
+ if(p.pass.length<6||p.pass.length>64||p.pass!==p.pass.trim())return error('请填写 6 至 64 个字符，首尾不要加空格。')
+ let device=token
+ const pending=key+'/pending-room'
+ if(!renew){
+  try{
+   if(localStorage.getItem(key))return error('当前已有身份，请先保存私人入口并退出。')
+   localStorage.setItem(key+'/write-check','1')
+   localStorage.removeItem(key+'/write-check')
+   const prev=JSON.parse(sessionStorage.getItem(pending)||'null')
+   if(prev?.op===op&&(!join||room===prev.room)&&mask.test(prev.device)&&roomPattern.test(prev.room)){
+    device=prev.device;room=prev.room
+   }else device=secret()
+   sessionStorage.setItem(pending,JSON.stringify({op,room,device}))
+  }catch{return error('请允许浏览器保存本地数据后再试。')}
+ }
+ busy=true;epoch++;document.body.classList.add('wait')
+ const f=$('form'),button=f.querySelector('button:not([type])'),label=button.textContent
+ button.textContent=join?'正在加入…':'正在创建…'
+ try{
+  const proof=await roomProof(p.pass,room)
+  const body={op,token:device,rev:formRev,id:crypto.randomUUID(),p:{room,proof,name:p.name?.trim()||''}}
+  let x
+  try{x=await request(body)}catch(err){if(err.status)throw err;x=await request(body)}
+  if(!renew){
+   localStorage.setItem(key,device)
+   token=device;sessionStorage.removeItem(pending)
+  }
+  f.reset();modal.close();modal.innerHTML=''
+  if(!join)setup=true
+  receive(x)
+  if(join)toast('已加入房间')
+  else shareRoom(!renew)
+ }catch(err){
+  if(!renew&&err.status&&err.status<500)sessionStorage.removeItem(pending)
+  if(renew&&err.status===409){busy=false;failure(err);return}
+  error(err.status?err.message:'网络或浏览器存储暂时不可用，请在本页重试。')
+ }finally{busy=false;document.body.classList.remove('wait');button.textContent=label}
+}
+
 function credentials(join,code=''){
- open(join?'接受邀请':'用私人入口登录',note(join?'请粘贴另一半发送的邀请链接或邀请码。仅限一人使用，24 小时内有效。':'粘贴自己的私人链接或 64 位入口码。首次使用请打开单独交付的私人入口文件。')+field('code',join?'邀请码或链接':'私人入口码或链接',code,'password','required autocomplete="off"')+note('仅在个人设备上登录。本浏览器将记住你的身份。')+btn('privacy','查看隐私说明','','text'),join?'join':'auth','',join?'加入餐桌':'进入餐桌')
+ open(join?'接受邀请':'个人入口登录',note(join?'请粘贴另一半发送的邀请链接或邀请码。仅限一人使用，24 小时内有效。':'粘贴自己的私人链接或 64 位入口码。首次使用请回到首页创建房间。')+field('code',join?'邀请码或链接':'私人入口码或链接',code,'password','required autocomplete="off"')+note('仅在个人设备上登录。本浏览器将记住你的身份。')+btn('privacy','查看隐私说明','','text'),join?'join':'auth','',join?'加入餐桌':'进入餐桌')
 }
 async function request(body){
  const res=await fetch(api,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(18000)})
@@ -76,7 +166,7 @@ async function request(body){
  return json
 }
 function exit(msg){
- epoch++;data=null;token='';who='';photo='';invite='';tab=sub=0;setup=false
+ epoch++;data=null;token='';who='';photo='';tab=sub=0;setup=false
  try{localStorage.removeItem(key)}catch{}
  modal.close();modal.innerHTML='';welcome(msg)
 }
@@ -215,8 +305,8 @@ function report(){
 function account(){
  const others=data.users.filter(u=>u.id!==data.me)
  return deck(card(title('我的资料')+row(person(data.me),btn('profile','昵称与头像'))+btn('health','热量目标与身体资料','','wide')+note('身体资料默认只有自己可见。'))+
- card(title('双人餐桌')+(others.map(u=>row(person(u.id),data.health[u.id]?btn('viewBody','查看共享资料',u.id):'身体资料未共享')).join('')||btn('invite',data.until?'重新邀请':'邀请另一半','','red'))+
- (data.until?note('邀请有效至 '+e(new Date(data.until).toLocaleString()))+btn('revoke','撤销邀请'):'')+
+ card(title('双人餐桌')+(others.map(u=>row(person(u.id),data.health[u.id]?btn('viewBody','查看共享资料',u.id):'身体资料未共享')).join('')||btn('invite',availableInvite()?'查看邀请':'邀请另一半','','red'))+
+ (data.room?note('房间号　'+roomLabel(data.room)):'')+(data.until?note('邀请有效至 '+e(new Date(data.until).toLocaleString()))+btn('revoke','撤销邀请'):'')+
  (others.length?btn('unlink',data.unlink===data.me?'撤回解绑申请':data.unlink?'另一方已申请解绑 · 去确认':'申请解绑','','wide'):'')),
  card(title('设备与隐私')+btn('backup','保存我的私人入口','','wide')+btn('export','导出可见记录','','wide')+btn('privacy','隐私说明','','wide')+btn('logout','退出此设备','','wide')+note('更换设备或清除浏览器数据前，请先保存私人入口。')))
 }
@@ -292,9 +382,16 @@ function go(i,j=0){modal.close();tab=+i;sub=j;d=today();render();window.scrollTo
 function click(a,id){
  switch(a){
  case 'login':return credentials(false)
- case 'accept':return credentials(true)
- case 'help':return open('第一次来',note('创建者在个人设备上打开「首次进入餐桌.html」，点击进入。登录后在「我的」里邀请另一人。')+note('收到邀请后，点击链接加入。更换手机前，请先在「我的」保存各自的私人入口。')+btn('accept','我有邀请','','wide red'))
- case 'privacy':return open('隐私说明',note('公开网页由 GitHub Pages 提供。设备入口码保存在此浏览器，只有持有凭证的人可以读取对应餐桌。请仅使用可信设备，不要分享私人入口。')+note('使用时，昵称、缩略图、饮食、库存及支出经 HTTPS 发送至新加坡的 Supabase 并由两人共享。个人身体资料选填，默认不向对方公开。网络服务商可能留存必要访问日志。')+note('解绑需双方确认，之后停止访问并保留记录。可在「我的」导出可见数据或退出设备。网页版只显示站内提醒。继续表示了解上述使用方式。'))
+ case 'create':return roomForm('createRoom')
+ case 'accept':return roomForm('joinRoom')
+ case 'renew':return roomForm('renewRoom')
+ case 'reveal':{
+   const input=$('[name=pass]');input.type=input.type==='password'?'text':'password'
+   $('[data-a=reveal]').textContent=input.type==='password'?'显示密码':'隐藏密码';return
+ }
+ case 'copyNumber':return navigator.clipboard.writeText(data.room).then(()=>{$('[data-a=copyNumber]').textContent='✓ 房间号已复制'}).catch(()=>error('请长按房间号复制'))
+ case 'help':return open('第一次来',note('一人创建房间并设置房间密码。把邀请链接或房间号发给另一人，密码请另行告知。')+note('另一人选择「加入房间」，输入房间号与密码。每人使用自己的浏览器。换设备前请到「我的」保存个人入口。')+btn('create','创建房间','','red wide')+btn('accept','加入房间','','wide'))
+ case 'privacy':return open('隐私说明',note('公开网页由 GitHub Pages 提供。设备入口码保存在此浏览器，房间密码只用于一次性加入，不会写入链接。持有私人入口的人可以作为你访问餐桌。请仅使用可信设备，不要分享私人入口。')+note('使用时，昵称、缩略图、饮食、库存及支出经 HTTPS 发送至新加坡的 Supabase 并由两人共享。个人身体资料选填，默认不向对方公开。网络服务商可能留存必要访问日志。')+note('解绑需双方确认，之后停止访问并保留记录。可在「我的」导出可见数据或退出设备。网页版只显示站内提醒。继续表示了解上述使用方式。'))
  case 'close':return modal.close()
  case 'nav':return go(id)
  case 'sync':return refresh(true)
@@ -313,7 +410,7 @@ function click(a,id){
  case 'health':return health()
  case 'viewBody':{const x=data.health[id];return open('对方共享的资料',note([x.age?x.age+' 岁':'',x.sex,x.weight?x.weight+' kg':'',x.height?x.height+' cm':'',x.factor?'活动系数 '+x.factor:''].filter(Boolean).join(' · ')||'尚未填写'))}
  case 'estimate':{const n=estimate(Object.fromEntries(new FormData($('form'))));if(!n)return error('请补全资料并检查适用年龄和范围');$('[name=goal]').value=n;$('#error').textContent='已填入估算值 '+n+' kcal，保存前可以修改。';return}
- case 'invite':invite=secret();return save('invite',{code:invite},()=>linkBox(invite,true))
+ case 'invite':return shareRoom()
  case 'backup':return linkBox(token,false)
  case 'copy':$('#link').select();return navigator.clipboard.writeText($('#link').value).then(()=>{$('[data-a="copy"]').textContent='✓ 已复制'}).catch(()=>error('请长按选中的链接复制'))
  case 'share':return navigator.share({title:'一起安排三餐',url:$('#link').value}).catch(()=>{})
@@ -372,13 +469,17 @@ function click(a,id){
 }
 
 
+modal.addEventListener('cancel',ev=>{if(busy)ev.preventDefault()})
+modal.addEventListener('close',()=>{if(!modal.open)modal.innerHTML=''})
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');if(!busy&&b)click(b.dataset.a,b.dataset.id)
 })
 document.addEventListener('submit',ev=>{
  ev.preventDefault();if(busy)return
  const f=ev.target,op=f.dataset.op,id=f.dataset.id,fd=new FormData(f),p=Object.fromEntries(fd)
+ if(['createRoom','joinRoom','renewRoom'].includes(op))return submitRoom(op,p)
  if(['auth','join'].includes(op)){
+   if(p.code.includes('#room='))return roomForm('joinRoom',parseRoom(p.code))
    if(op==='join'&&p.code.includes('#open='))return error('这是个人入口，请让对方从「我的」发出邀请。')
    if(op==='auth'&&p.code.includes('#join='))return error('这是邀请链接，请选择「接受邀请」。')
    const code=p.code.trim().split(/#(?:open|join)=/).pop()
@@ -427,12 +528,13 @@ function enter(){
  const h=takeLink()
  let saved=''
  try{saved=localStorage.getItem(key)||''}catch{}
- const link=h.get('open'),join=h.get('join')
- if(mask.test(saved)&&(join||link&&link!==saved)){
-   if(!data)login(saved)
+ const link=h.get('open'),join=h.get('join'),room=parseRoom(h.get('room'))
+ if(mask.test(saved)&&(room||join||link&&link!==saved)){
+   if(!data)login(saved).then(()=>{if(!data&&room&&!localStorage.getItem(key))roomForm('joinRoom',room)})
    toast('此浏览器已有身份，请先保存私人入口并退出，再使用其他链接。')
    return
  }
+ if(room){welcome();roomForm('joinRoom',room);return}
  if(join){welcome();credentials(true,join);return}
  if(mask.test(link))login(link)
  else if(mask.test(saved))login(saved)
