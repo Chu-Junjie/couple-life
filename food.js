@@ -7,3 +7,8 @@ export const book=[
  const parts=line.split(' ').map(x=>x.match(/^(\D+)(\d+)$/).slice(1))
  return {id:'dish-'+i,name:name.replace('香菇鸡肉','蘑菇鸡肉'),partsText:parts.map(([a,b])=>a+' '+b+'g').join('\n'),yieldN:1,kcal:Math.round(parts.reduce((s,[a,b])=>s+nutrients[a][0]*b,0)/100),method:'参考估算'}
 })
+
+book.push(
+ {id:'egg-boiled',name:'水煮鸡蛋',partsText:'鸡蛋 1个',yieldN:1,kcal:78,method:'参考估算',steps:'参考份量为一枚大号水煮蛋。'},
+ {id:'egg-roll',name:'家常厚蛋烧',partsText:'鸡蛋 2个\n牛奶\n豆油',yieldN:1,kcal:null,method:'未知'}
+)

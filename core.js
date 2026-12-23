@@ -24,6 +24,13 @@ export function reserved(items,m){
  const held=sum(links.filter(x=>!x.eaten),x=>x.portions)
  return {used,held,free:Math.max(0,m.left-used-held)}
 }
+export const netCost=x=>x.cents==null?null:x.cents-(x.refund||0)
+export function costShare(x,id){
+ const ids=Object.keys(x.costs||{})
+ if(!ids.includes(id)||!x.refund)return x.costs?.[id]||0
+ const n=netCost(x),a=Math.round(x.costs[ids[0]]*n/x.cents)
+ return id===ids[0]?a:n-a
+}
 export function stats(s,who,start,end){
  const inRange=x=>x.date>=start&&x.date<=end
  const eaten=s.meals.filter(x=>x.eaten&&inRange(x)), mine=eaten.filter(x=>x.people.includes(who))
@@ -42,8 +49,8 @@ export function stats(s,who,start,end){
  return {mine,known:known.length,total:known.length?sum(known,x=>x.shares[who]):null,byMeal:slots.map((_,i)=>{const a=known.filter(x=>x.slot===i);return a.length?sum(a,x=>x.shares[who]):null}),
    avg:complete.length?sum(complete)/complete.length:null,complete:complete.length,methods,den:seen.size,
    foods:[...count].sort((a,b)=>b[1]-a[1]).slice(0,5),ext,buys,missing:ext.length-paid.length,
-   cost:paid.length?sum(paid,x=>x.cents):null,spent:paid.length?sum(paid,x=>x.costs[who]||0):null,
-   paid:paid.length?sum(paid.filter(x=>x.payer===who),x=>x.cents):null,grocery:buys.length?sum(buys,x=>x.cents):null}
+   cost:paid.length?sum(paid,netCost):null,spent:paid.length?sum(paid,x=>costShare(x,who)):null,
+   paid:paid.length?sum(paid.filter(x=>x.payer===who),netCost):null,grocery:buys.length?sum(buys,netCost):null}
 }
 export function estimate(b){
  const {age,height,weight,sex,factor}=b

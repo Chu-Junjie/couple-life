@@ -1,5 +1,8 @@
-import {slots,ways,units,today,plus,monday,qty,fmt,factor,notices,reserved,stats,price,estimate,sum} from './core.js'
-import {book,nutrients} from './food.js'
+import {netCost,costShare,slots,ways,units,today,plus,monday,qty,fmt,factor,notices,reserved,stats,price,estimate,sum} from './core.js?v=home2'
+import {book,nutrients} from './food.js?v=home2'
+import {makeHome} from './home.js?v=home2'
+import {ic} from './art.js'
+import {fields} from './life.js'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)],app=$('#app'),modal=$('dialog')
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const api='https://xhxmrnhvnlwunntiwgpq.supabase.co/functions/v1/table-sync'
@@ -14,7 +17,7 @@ function takeLink(){
 let data=null,token='',busy=false,d=today(),tab=0,sub=0,who='',period=0,photo='',filter=0,formRev=null,offline=false,timer,polling=false,epoch=0,setup=false
 const me=()=>data.users.find(x=>x.id===data.me),user=id=>data.users.find(x=>x.id===id)
 const lookup=(k,id)=>data[k].find(x=>x.id===id)
-const cats=['首页','菜单','库存','统计','我的']
+const cats=['今天','吃饭','库存','统计','我的','计划','心愿','账本']
 const paths=[
 'M3 10L12 3l9 7v10h-6v-7H9v7H3Z',
 'M4 4h12a3 3 0 013 3v14H6a2 2 0 01-2-2ZM4 18q0-2 3-2h12M8 8h7M8 11h4',
@@ -54,7 +57,7 @@ const person=id=>`<span class="person">${face(user(id)?.avatar)}${e(user(id)?.na
 const people=selected=>`<div class="pick">${data.users.map(u=>check('people',person(u.id),!selected||selected.includes(u.id),u.id)).join('')}</div>`
 const stamp=x=>x.time?note(`${e(user(x.by)?.name)} · ${new Date(x.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} 更新`):''
 const dt=x=>new Date(x).toLocaleDateString('zh-CN',{timeZone:'UTC',month:'long',day:'numeric',weekday:'short'})
-const logo=`<div class="logo"><img width="39" height="39" src="./logo.svg" alt="">日常餐桌</div>`
+const logo=`<div class="logo"><img width="39" height="39" src="./logo.svg" alt="">两个人的家</div>`
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
 function open(t,body,op='',id='',submit='保存'){
  formRev=data?.rev
@@ -64,7 +67,7 @@ function open(t,body,op='',id='',submit='保存'){
 }
 function error(t){if(modal.open){$('#error').textContent=t;$('#error').scrollIntoView({block:'nearest'})}else toast(t)}
 function welcome(msg=''){
- app.innerHTML=`<div class="welcome"><header>${logo}<span class="secure">${icon(6)} 双人私享</span></header><main class="intro"><div class="copy"><div class="kicker"><i></i>两个人的饮食手账</div><h1>今天，<br>一起吃<span>什么</span>？</h1><p>从早饭到晚餐，和喜欢的人一起安排。</p><div class="choices">${btn('create','创建房间 '+icon(7),'','red')}${btn('accept','加入房间','','outline')}</div><div class="existing">${btn('login','已有餐桌？用个人入口登录','','text')}</div>${msg?`<p class="bad">${e(msg)}</p>`:''}</div><img src="./table.svg" class="hero" alt="格纹餐巾上的太阳蛋番茄饭和一双筷子"></main><footer>${btn('help','第一次来，如何进入？','','text')}${btn('privacy','隐私说明','','text')}</footer></div>`
+ app.innerHTML=`<div class="welcome"><header>${logo}<span class="secure">${icon(6)} 双人私享</span></header><main class="intro"><div class="copy"><div class="kicker"><i></i>日常餐桌 · 约会计划 · 共同账本</div><h1>今天，<br>一起做<span>什么</span>？</h1><p>一起选晚饭，约个周末，记下两个人的小日子。</p><div class="choices">${btn('create','创建房间 '+icon(7),'','red')}${btn('accept','加入房间','','outline')}</div><div class="existing">${btn('login','已有房间？用个人入口登录','','text')}</div>${msg?`<p class="bad">${e(msg)}</p>`:''}</div><img src="./table.svg" class="hero" alt="格纹餐巾上的太阳蛋番茄饭和一双筷子"></main><footer>${btn('help','第一次来，如何进入？','','text')}${btn('privacy','隐私说明','','text')}</footer></div>`
 }
 
 const roomPattern=/^[A-HJ-NP-Z2-9]{12}$/
@@ -88,14 +91,14 @@ async function roomProof(password,room){
 }
 function roomForm(op,code=''){
  const join=op==='joinRoom',renew=op==='renewRoom'
- const desc=join?'输入对方设置的房间密码，即可一起安排三餐。':renew?'生成新房间号和密码，原邀请立即失效。已保存的餐桌记录不变。':'设置一个只用于邀请的密码。创建后，发房间号或邀请链接给另一半。'
+ const desc=join?'输入对方设置的房间密码，即可一起安排三餐。':renew?'生成新房间号和密码，原邀请立即失效。已保存的房间记录不变。':'设置一个只用于邀请的密码。创建后，发房间号或邀请链接给另一半。'
  open(join?'加入房间':renew?'重设邀请':'创建房间',
  note(desc)+(join?field('room','房间号或邀请链接',code?roomLabel(code):'','text','required placeholder="粘贴链接或填写 12 位房间号" spellcheck="false" autocomplete="off"'):'')+
- (!renew?field('name','你的昵称（选填）','','text','maxlength="18" placeholder="稍后也可以在「我的」里设置"'):'')+
+ (!renew?field('name','你的昵称（选填）','','text','maxlength="18" placeholder="稍后可以点右上角头像设置"'):'')+
  field('pass',join?'房间密码':'设置房间密码','','password','required minlength="6" maxlength="64" placeholder="6 至 64 个字符" autocomplete="off"')+
  btn('reveal','显示密码','','text')+
  note(join?'请使用自己的浏览器。每个房间限两人，邀请 24 小时内有效。':'请勿复用账号密码。邀请 24 小时内有效，只能使用一次。密码不会出现在邀请链接中。')+
- (!renew?note('本浏览器会记住你的身份。进入后请在「我的」保存个人入口，以便更换设备。'):''),
+ (!renew?note('本浏览器会记住你的身份。进入后请点右上角头像保存个人入口，以便更换设备。'):''),
  op,'',join?'加入房间':renew?'生成新邀请':'创建并邀请')
 }
 function availableInvite(){return data.room&&data.users.length===1&&Date.parse(data.until)>Date.now()}
@@ -110,7 +113,7 @@ function shareRoom(fresh=false){
  (navigator.share?btn('share','分享邀请','','wide'):'')+
  note('仅可加入一人，有效至 '+e(new Date(data.until).toLocaleString('zh-CN'))+'。对方加入后邀请失效。')+
  btn('renew','忘记密码？重设邀请','','text')+
- btn('close','进入我的餐桌','','wide'))
+ btn('close','进入我的家','','wide'))
 }
 async function submitRoom(op,p){
  if(busy)return
@@ -172,13 +175,13 @@ function exit(msg){
 }
 function receive(x){
  if(x.closed){exit('双方已确认解绑，原家庭已停止访问。');return}
- if(!x.same){data=x;who=who||data.me}
+ if(!x.same){data={...fields(),...x};who=who||data.me}
  if(offline||!x.same){offline=false;render()}
  if(!me().setup&&!setup){setup=true;profile()}
 }
 function failure(err){
  if(err.status===403){exit(err.message);return}
- if(err.status===409){modal.close();toast(err.message);refresh(true);return}
+ if(err.status===409){error(err.message);refresh(true);return}
  if(!err.status||err.status>=500){offline=true;if(data)render()}
  error(err.status?err.message:'网络暂不可用，请重试。若刚才正在保存，请先刷新核对结果。')
 }
@@ -199,6 +202,17 @@ async function login(code,join=false){
  }
  finally{busy=false;document.body.classList.remove('wait')}
 }
+function conflictView(x){
+ const f=$('dialog form'),id=f.dataset.id
+ if(!f.dataset.op||['profile','health','auth','join','renewRoom'].includes(f.dataset.op)){
+   if(!f.dataset.op){modal.close();toast('房间有更新，已重新载入')}
+   else error('资料已更新，请核对后重开编辑。')
+   return
+ }
+ const change=['dates','meals','wishes','money','buys','tasks','stock','list','recipes','limits','goals'].flatMap(k=>(x[k]||[]).filter(y=>id?y.id===id:y.time&&data[k]?.find(z=>z.id===y.id)?.time!==y.time))[0]
+ const text=change?[change.name||change.category,change.date,change.state,change.cents!=null?price(change.cents):'',change.kcal!=null?change.kcal+' kcal':''].filter(Boolean).map(e).join(' · '):''
+ $('#error').innerHTML='另一端已更新。草稿已保留，请先核对最新记录。'+note(text||'当前记录可能已变更。')+btn('review','已核对，继续编辑')
+}
 async function refresh(force=false){
  if(!token||!data||busy||polling||document.hidden)return
  polling=true
@@ -206,7 +220,7 @@ async function refresh(force=false){
  try{
    const x=await request({token,op:'read',rev:force?undefined:data.rev})
    if(ticket===epoch&&!busy){
-     if(modal.open&&!x.same&&x.rev!==data.rev){modal.close();toast('另一端已更新，已重新载入。请核对后编辑。')}
+     if(modal.open&&!x.same&&x.rev!==data.rev)conflictView(x)
      receive(x)
    }
  }catch(err){if(ticket===epoch)failure(err)}finally{polling=false}
@@ -231,13 +245,13 @@ const deck=(a,b)=>`<div class="deck"><div>${a}</div><div>${b}</div></div>`
 function mealRow(m,small){
  let status=m.adjust?'待调整':m.eaten?'已吃':m.cooked?'已做好':'待确认'
  let x=`<div class="item"><div class="row"><div class="grow"><b>${e(m.name)}</b> <small>${ways[m.way]} · ${status}</small></div>${btn('detail','查看',m.id,'text')}</div><div class="people">${m.people.map(person).join('')}</div>`
- if(!small)x+=note([m.prep&&'提前制作 '+m.prep,m.vendor&&e(m.vendor),m.kcal!=null?m.kcal+' kcal · '+(m.method||'带饭'):'热量未知',m.cents!=null&&price(m.cents)].filter(Boolean).join('　'))+stamp(m)
+ if(!small)x+=note([m.prep&&'提前制作 '+m.prep,m.vendor&&e(m.vendor),m.kcal!=null?m.kcal+' kcal · '+(m.method||'带饭'):'热量未知',m.cents!=null&&price(netCost(m))].filter(Boolean).join('　'))+stamp(m)
  return x+'</div>'
 }
 function mealCards(day,small=false){
  return slots.map((t,i)=>{
   const a=data.meals.filter(x=>x.date===day&&x.slot===i),plan=data.plans.find(x=>x.date===day&&x.slot===i&&!x.final)
-  return card(title(`<span class="sun s${i}"></span>${t}`,btn('meal',icon(5)+'加菜',i,'light'))+(a.map(m=>mealRow(m,small)).join('')||blank('还没安排'+t))+(plan?btn('votes','协商中 · 查看候选',plan.id,'wide'):'')+
+  return card(title(`<span class="sun s${i}"></span>${t}`,btn(small?'cookSlot':'meal',icon(5)+'加菜',i,'light'))+(a.map(m=>mealRow(m,small)).join('')||blank('还没安排'+t))+(plan?btn('votes','协商中 · 查看候选',plan.id,'wide'):'')+
    (!small?`<div class="actions">${btn('propose','发起或加入协商',i,'text')}${a.some(x=>!x.eaten)?btn('assign','整餐分配',i,'text'):''}</div>`:''))
  }).join('')
 }
@@ -248,8 +262,8 @@ function dashboard(){
   const z=stats(data,u.id,t,t)
   return `<div class="daily">${person(u.id)}<p><strong>${z.total??'—'}</strong> / ${u.goal??'未设目标'} kcal</p><progress max="${u.goal||1}" value="${u.goal?z.total||0:0}"></progress>${note(z.known<z.mine.length?'含未知热量':z.mine.length?'今日已记录':'暂无实际饮食')}</div>`
  }).join('')
- return `<section class="banner"><div><div class="kicker">${dt(t)}</div><h1>今天吃点什么？</h1>${btn('nav','安排菜单 '+icon(7),1,'red')}</div><img alt="" src="./table.svg"></section>`+
- deck(mealCards(t,true),card(title('今日热量',btn('nav','统计',3,'text'))+`<div class="grid">${people}${data.users.length<2?btn('invite','＋ 邀请另一半','','dashed'):''}</div>`)+
+ return `<section class="banner"><div><div class="kicker">${dt(t)}</div><h1>今天的两人生活</h1>${btn('nav','一起选菜 '+icon(7),1,'red')}</div><img alt="" src="./table.svg"></section>`+
+ deck(house.todayCards(),mealCards(t,true)+card(title('今日热量',btn('nav','统计',3,'text'))+`<div class="grid">${people}${data.users.length<2?btn('invite','＋ 邀请另一半','','dashed'):''}</div>`)+
  card(title('采购与库存',btn('nav','去查看',2,'text'))+btn('shopping','待采购 '+todo.length+' 项','','light')+(rem.map(x=>note(e(x))).join('')||note('暂无库存提醒')))+
  card(title('带饭提醒',btn('boxes','全部','','text'))+(boxes.slice(0,4).map(x=>btn('detail',e(x.name)+' · '+when(x)+(x.adjust?' · 待调整':''),x.id,'wide')).join('')||blank('还没有带饭安排'))))
 }
@@ -263,7 +277,8 @@ function library(){
  `<div class="recipes">${items.map(x=>`<div class="recipe" data-search="${e(x.name+x.partsText)}">${x.image?`<img alt="" src="${e(x.image)}">`:''}<b>${e(x.name)}</b>${note((x.kcal==null?'未知':x.kcal+' kcal')+' · '+(x.yieldN||1)+' 份')}<div class="actions">${btn('use','加入菜单',x.id,'light')}${!x.id.startsWith('recent-')?btn('star',data.favorites.includes(x.id)?'★ 已收藏':'☆ 收藏',x.id,'text'):''}${btn('recipeView','详情',x.id,'text')}</div></div>`).join('')||blank('这里还没有菜品')}</div>`)
 }
 function menu(){
- let x=tags(['日菜单','周计划','月历','菜品库','带饭'],'sub',sub)
+ let x='<div class="tags">'+[5,0,1,2,3,4].map(i=>btn('sub',['日菜单','周计划','月历','菜品库','带饭','选菜'][i],i,i===sub?'active':'')).join('')+'</div>'
+ if(sub===5)return x+house.kitchen()
  if(sub===3)return x+library()
  if(sub===4)return x+boxes()
  x+=datebar()
@@ -285,10 +300,10 @@ function inventory(){
  let x=tags(['食材','待核对','采购清单','采购支出','剩菜'],'sub',sub)
  if(sub===4)return x+boxes()
  if(sub===1)return x+card(title('待核对')+note('请核实实际库存并在食材页修正，或手动加入采购。')+(data.checks.map(r=>row(e(r.name)+note(e(r.diff)),btn('listCheck','采购',r.id)+btn('check','已核实',r.id,'light'))).join('')||blank('没有待核对的食材')))
- if(sub===2)return x+card(title('采购清单',add('list','手动添加'))+btn('generate','按菜单生成清单','','wide')+note('勾选只标记购买状态，实物入库请单独更新库存。')+(data.list.map(x=>row(btn('buy',(x.bought?'☑ 已购 ':'□ ')+e(x.name),x.id,x.bought?'dim':'light')+note(e(x.note))+stamp(x),btn('list','修改',x.id,'text'))).join('')||blank('还没有采购项')))
- if(sub===3)return x+card(title('采购支出',add('bill','记一笔'))+(data.buys.map(x=>row(`<b>${x.date}　${price(x.cents)}</b>`+note(e(x.detail))+stamp(x),btn('bill','修改',x.id,'text'))).join('')||blank('还没有采购记录')))
+ if(sub===2)return x+card(title('采购清单',add('list','手动添加'))+btn('generate','按菜单生成清单','','wide')+note('勾选只标记购买状态，实物入库请单独更新库存。')+'<div class="stocktiles">'+(data.list.map(x=>row(btn('buy',(x.bought?'☑ 已购 ':'□ ')+e(x.name),x.id,x.bought?'dim':'light')+note(e(x.note))+stamp(x),btn('list','修改',x.id,'text'))).join('')||blank('还没有采购项'))+'</div>')
+ if(sub===3)return x+card(title('采购支出',add('bill','记一笔'))+(data.buys.map(x=>row(`<b>${x.date}　${price(netCost(x))}</b>`+note(e(x.detail))+stamp(x),btn('bill','修改',x.id,'text'))).join('')||blank('还没有采购记录')))
  const a=notices(data.stock)
- return x+(a.length?card(title('库存提醒')+a.map(n=>note(e(n))).join(''),'warn'):'')+card(title('家庭库存',add('stock','添加食材'))+btn('sub','待核对 '+data.checks.length+' 项',1,'light')+(data.stock.map(r=>`<div class="item">${row(`<b>${e(r.name)}</b>　${r.q==null?'数量未知':qty(r.q,r.u)} · ${r.state}`+note(r.exp?'到期 '+r.exp:'')+stamp(r),btn('stock','更新',r.id))}</div>`).join('')||blank('从一袋大米、一盒鸡蛋开始。')))
+ return x+(a.length?card(title('库存提醒')+a.map(n=>note(e(n))).join(''),'warn'):'')+card(title('家庭库存',add('stock','添加食材'))+btn('sub','待核对 '+data.checks.length+' 项',1,'light')+btn('shopping','采购清单','','text')+'<div class="stocktiles">'+(data.stock.map(r=>`<div class="item">${row(`<b>${e(r.name)}</b>　${r.q==null?'数量未知':qty(r.q,r.u)} · ${r.state}`+note(r.exp?'到期 '+r.exp:'')+stamp(r),btn('stock','更新',r.id))}</div>`).join('')||blank('从一袋大米、一盒鸡蛋开始。'))+'</div>')
 }
 function report(){
  const a=period===0?d:period===1?monday(d):d.slice(0,8)+'01',b=period===0?a:period===1?plus(a,6):plus(plus(a,32).slice(0,8)+'01',-1)
@@ -298,23 +313,26 @@ function report(){
  deck(card(title('个人热量')+grid(metric('已知合计 · kcal',z.total??'—'),metric('完整日平均',z.avg==null?'暂无数据':fmt(z.avg)))+note('仅统计已确认饮食。三餐热量都已知的完整日有 '+z.complete+' 天，所选范围内未知热量 '+(z.mine.length-z.known)+' 项。')+note('每日目标 '+(v.goal??'未设')+' kcal'+(v.goal&&z.avg!=null?' · 平均差值 '+fmt(z.avg-v.goal):v.goal&&period===0&&z.total!=null?' · 已知进度 '+Math.round(z.total/v.goal*100)+'%':''))+slots.map((x,i)=>row(x,(z.byMeal[i]??'—')+' kcal')).join(''))+
  card(title('就餐方式')+ways.map((w,i)=>row(w,`${z.methods[i]} 次 · ${z.den?Math.round(z.methods[i]/z.den*100)+'%':'—'}`)).join('')+note('同人同日同餐每种方式计一次，混合餐按方式分别计数。合计 '+z.den+' 次。'))+
  card(title('常吃菜品')+(z.foods.map(([n,k])=>row(e(n),k+' 次')).join('')||blank('暂无饮食记录'))),
- card(title('外部就餐 · 人民币')+grid(metric('个人消费',price(z.spent)),metric('本人付款',price(z.paid)))+row('家庭合计',price(z.cost))+note('缺金额 '+z.missing+' 项。消费与付款分开统计。')+z.ext.map(m=>btn('detail',m.date+' '+e(m.name)+' · '+price(m.cents),m.id,'wide')).join(''))+
- card(title('家庭采购',price(z.grocery))+z.buys.map(q=>btn('bill',q.date+' · '+price(q.cents),q.id,'wide')).join(''))+
+ card(title('外部就餐 · 人民币')+grid(metric('个人消费',price(z.spent)),metric('本人付款',price(z.paid)))+row('家庭合计',price(z.cost))+note('缺金额 '+z.missing+' 项。消费与付款分开统计。')+z.ext.map(m=>btn('detail',m.date+' '+e(m.name)+' · '+price(netCost(m)),m.id,'wide')).join(''))+
+ card(title('家庭采购',price(z.grocery))+z.buys.map(q=>btn('bill',q.date+' · '+price(netCost(q)),q.id,'wide')).join(''))+
  card(title('饮食历史')+(z.mine.map(m=>btn('detail',when(m)+' · '+e(m.name)+' '+(m.shares[who]??'—')+' kcal',m.id,'wide')).join('')||blank('暂无实际饮食'))))
 }
 function account(){
  const others=data.users.filter(u=>u.id!==data.me)
  return deck(card(title('我的资料')+row(person(data.me),btn('profile','昵称与头像'))+btn('health','热量目标与身体资料','','wide')+note('身体资料默认只有自己可见。'))+
- card(title('双人餐桌')+(others.map(u=>row(person(u.id),data.health[u.id]?btn('viewBody','查看共享资料',u.id):'身体资料未共享')).join('')||btn('invite',availableInvite()?'查看邀请':'邀请另一半','','red'))+
+ card(title('双人房间')+(others.map(u=>row(person(u.id),data.health[u.id]?btn('viewBody','查看共享资料',u.id):'身体资料未共享')).join('')||btn('invite',availableInvite()?'查看邀请':'邀请另一半','','red'))+
  (data.room?note('房间号　'+roomLabel(data.room)):'')+(data.until?note('邀请有效至 '+e(new Date(data.until).toLocaleString()))+btn('revoke','撤销邀请'):'')+
  (others.length?btn('unlink',data.unlink===data.me?'撤回解绑申请':data.unlink?'另一方已申请解绑 · 去确认':'申请解绑','','wide'):'')),
  card(title('设备与隐私')+btn('backup','保存我的私人入口','','wide')+btn('export','导出可见记录','','wide')+btn('privacy','隐私说明','','wide')+btn('logout','退出此设备','','wide')+note('更换设备或清除浏览器数据前，请先保存私人入口。')))
 }
+const house=makeHome({e,btn,add,card,row,note,title,grid,deck,tags,field,num,area,dateF,select,byName,check,person,face,stamp,blank,dt,people,open,go,save,toast,error,render,user,lookup,dishes,mealRow,datebar,fileField,getPhoto:()=>photo,setPhoto:v=>photo=v,setDay:v=>{d=v;house.set(data,d,sub)},mealForm})
+function wrapKitchen(){return '<div class="actions">'+btn('nav','库存',2,'text')+btn('nav','统计',3,'text')+'</div>'}
 function render(){
  if(!data)return
- app.innerHTML=`<div class="frame"><header>${logo}<div class="actions">${btn('sync',icon(8)+(offline?'重试同步':'刷新'),'','text')}${btn('nav',face(me().avatar),4,'headpic')}</div></header>
- <main>${offline?card('连接中断，当前记录可能已过时。请刷新后操作。','warn'):''}${tab?'<h1>'+cats[tab]+'</h1>':''}${[dashboard,menu,inventory,report,account][tab]()}</main>
- <nav>${cats.map((x,i)=>btn('nav',icon(i)+x,i,tab===i?'on':'')).join('')}</nav></div>`
+ house.set(data,d,sub)
+ app.innerHTML=`<div class="frame"><header>${logo}<div class="actions">${btn('sync',icon(8)+(offline?'重试同步':'刷新'),'','text')}${btn('nav',data.users.map(u=>face(u.avatar)).join('')+'<span class="sr">我的房间</span>',4,'headpic')}</div></header>
+ <main>${offline?card('连接中断，当前记录可能已过时。请刷新后操作。','warn'):''}${tab&&tab<5?row('<h1>'+cats[tab]+'</h1>',tab===1?wrapKitchen():tab===4?btn('nav','家庭库存',2,'text'):btn('nav','回到吃饭',1,'text')):''}${[dashboard,menu,inventory,report,account,house.planPage,house.wishPage,house.ledger][tab]()}</main>
+ <nav>${[0,1,5,6,7].map((i,j)=>btn('nav',ic(['home','food','date','heart','wallet'][j])+cats[i],i,(tab===i||i===1&&[2,3].includes(tab))?'on':'')).join('')}</nav></div>`
 }
 
 
@@ -362,24 +380,27 @@ function mealForm(slot,x={},op='meal',rid=''){
  `<div id="home" ${w?'hidden':''}>${partField(x.partsText)}${grid(num('left','剩余份数',x.left||0),dateF('prep','提前制作日（选填）',x.prep).replace('required',''))}${note('用量与热量均按本次总份数填写。剩余份数不计入此次摄入。')}</div>
  <div id="out" ${w?'':'hidden'}>${field('vendor','商家（选填）',x.vendor)}${grid(num('amount','总金额 ¥',x.cents!=null?x.cents/100:''),select('payer','实际付款人',data.users.map(u=>[u.id,u.name]),x.payer||data.me))}${num('custom','第一位食用人消费 ¥（留空均分）',x.costs?.[a]!=null?x.costs[a]/100:'')}</div>`+
  `<details><summary>两人热量分配 · 默认平分</summary>${select('split','分配方式',byName(['平均','比例','重量','份数','手动热量']),x.split)}${grid(num('splitA',e(data.users[0].name),x.splitA),num('splitB',e(data.users[1]?.name||'另一人'),x.splitB))}${note('比例、重量、份数按两个数的占比分配。手动输入两人的实际 kcal 时，合计需与食用热量一致。')}</details>`+
+ (x.actual?check('clearActual','把热量改为整道总量，按剩余份数折算')+note('原值为实际摄入。更改热量数字将按整道总量计算。'):'')+
  (x.cooked?note('保存将按原扣减量回滚并重算，未完成的关联带饭需重新调整。'):'')
  open(op==='propose'?'提出候选菜':from?'修改记录':'安排一道菜',body,op,x.id,op==='propose'?'加入协商':'保存')
 }
 function detail(id){
  const m=lookup('meals',id)
- const p=m.people.map(x=>row(person(x),`${m.shares[x]??'—'} kcal${m.cents!=null?' · '+price(m.costs[x]):''}`)).join('')
+ const p=m.people.map(x=>row(person(x),`${m.shares[x]??'—'} kcal${m.cents!=null?' · '+price(costShare(m,x)):''}`)).join('')
  open(when(m),mealRow(m,false)+p+(m.cents!=null?note('付款人 '+e(user(m.payer).name)):'')+
- (m.partsText?note(e(m.partsText)):'')+(m.adjust?note('原菜已变动，请取消该预留后按现有份数重新安排。'):'')+
+ (m.energyRows?note(m.energyRows.map(y=>e(y.name)+' '+y.kj+' kJ / 100 '+y.unit+' × '+y.q+' '+y.unit).join('\n')):'')+(m.actual?note('按实际摄入记录，未再扣剩余份数'):'')+(m.partsText?note(e(m.partsText)):'')+(m.adjust?note('原菜已变动，请取消该预留后按现有份数重新安排。'):'')+
  (m.way===0?note(`共 ${m.portions} 份 · 剩余 ${m.left} 份 · ${m.cooked?'已做好':'未确认做饭'}`):'')+
- `<div class="actions">${!m.eaten&&!m.adjust?btn('eat','确认吃过',id,'red'):''}${m.way===0&&!m.cooked?btn('cook','做好了',id,'light'):''}${m.cooked?btn('uncook','撤销做饭',id):''}${!m.way&&!m.cooked&&!m.eaten?btn('pack','多做带饭',id):''}${m.cooked&&m.left?btn('pack','安排带饭',id):''}${!m.source?btn('edit','修改',id):''}${btn('cancel','取消记录',id,'danger')}</div>`)
+ `<div class="actions">${!m.eaten&&!m.adjust?btn('eat','确认吃过',id,'red'):''}${m.way===0&&!m.cooked?btn('cook','做好了',id,'light'):''}${m.cooked?btn('uncook','撤销做饭',id):''}${!m.actual&&!m.way&&!m.cooked&&!m.eaten?btn('pack','多做带饭',id):''}${m.cooked&&m.left?btn('pack','安排带饭',id):''}${!m.source?btn('edit','修改',id):''}${btn('cancel','取消记录',id,'danger')}</div>`)
 }
 function linkBox(code,join){
  const url=base+(join?'#join=':'#open=')+code
  open(join?'邀请另一半':'仅你本人使用',note(join?'只发给要加入的另一半，有效期 24 小时，使用一次后失效。新邀请会使旧邀请失效。':'持有这条链接的人可以作为你访问餐桌。请私下保存，切勿发给另一半。')+
  `<textarea id="link" readonly>${url}</textarea>`+btn('copy','复制链接','','red wide')+(join&&navigator.share?btn('share','系统分享','','wide'):''))
 }
-function go(i,j=0){modal.close();tab=+i;sub=j;d=today();render();window.scrollTo(0,0);refresh()}
+function go(i,j=+i===1?5:0){modal.close();tab=+i;sub=j;d=today();render();window.scrollTo(0,0);refresh()}
 function click(a,id){
+ if(a==='review'){formRev=data.rev;$('#error').innerHTML='';return}
+ if(data&&house.click(a,id))return
  switch(a){
  case 'login':return credentials(false)
  case 'create':return roomForm('createRoom')
@@ -390,8 +411,8 @@ function click(a,id){
    $('[data-a=reveal]').textContent=input.type==='password'?'显示密码':'隐藏密码';return
  }
  case 'copyNumber':return navigator.clipboard.writeText(data.room).then(()=>{$('[data-a=copyNumber]').textContent='✓ 房间号已复制'}).catch(()=>error('请长按房间号复制'))
- case 'help':return open('第一次来',note('一人创建房间并设置房间密码。把邀请链接或房间号发给另一人，密码请另行告知。')+note('另一人选择「加入房间」，输入房间号与密码。每人使用自己的浏览器。换设备前请到「我的」保存个人入口。')+btn('create','创建房间','','red wide')+btn('accept','加入房间','','wide'))
- case 'privacy':return open('隐私说明',note('公开网页由 GitHub Pages 提供。设备入口码保存在此浏览器，房间密码只用于一次性加入，不会写入链接。持有私人入口的人可以作为你访问餐桌。请仅使用可信设备，不要分享私人入口。')+note('使用时，昵称、缩略图、饮食、库存及支出经 HTTPS 发送至新加坡的 Supabase 并由两人共享。个人身体资料选填，默认不向对方公开。网络服务商可能留存必要访问日志。')+note('解绑需双方确认，之后停止访问并保留记录。可在「我的」导出可见数据或退出设备。网页版只显示站内提醒。继续表示了解上述使用方式。'))
+ case 'help':return open('第一次来',note('一人创建房间并设置房间密码。把邀请链接或房间号发给另一人，密码请另行告知。')+note('另一人选择「加入房间」，输入房间号与密码。每人使用自己的浏览器。换设备前请点右上角头像保存个人入口。')+btn('create','创建房间','','red wide')+btn('accept','加入房间','','wide'))
+ case 'privacy':return open('隐私说明',note('公开网页由 GitHub Pages 提供。设备入口码保存在此浏览器，房间密码只用于一次性加入，不会写入链接。持有私人入口的人可以作为你访问餐桌。请仅使用可信设备，不要分享私人入口。')+note('使用时，昵称、缩略图、饮食、库存、心愿、日程、家务及收支经 HTTPS 发送至新加坡的 Supabase 并由两人共享。个人身体资料选填，默认不向对方公开。网络服务商可能留存必要访问日志。')+note('解绑需双方确认，之后停止访问并保留记录。可点右上角头像导出可见数据或退出设备。网页版只显示站内提醒。继续表示了解上述使用方式。'))
  case 'close':return modal.close()
  case 'nav':return go(id)
  case 'sync':return refresh(true)
@@ -421,9 +442,11 @@ function click(a,id){
  }
  case 'revoke':return save('revoke')
  case 'unlink':if(confirm(data.unlink===data.me?'撤回申请？':data.unlink?'确认后双方都会失去原家庭访问权，历史保留。确定解绑？':'发出解绑申请？需另一方确认才生效。'))return save('unlink',{cancel:data.unlink===data.me});return
+ case 'stockName':$('[name=name]').value=id;$('[name=u]').value=id==='鸡蛋'?'个':'g';return
  case 'stock':{
    const x=lookup('stock',id)||{}
    return open(id?'更新库存':'添加食材',field('name','食材名称',x.name,'text','required')+
+     (!id?'<div class="actions">'+['鸡蛋','番茄','大米','鸡胸肉'].map(n=>btn('stockName',n,n)).join('')+'</div>':'')+
      grid(num('q','当前总量（可留空）',x.q==null?'':x.q/1000/factor(x.u)),select('u','单位',byName(units),x.u))+
      select('state','状态',byName(['有货','快用完','缺货']),x.state)+dateF('exp','到期日期（选填）',x.exp).replace('required','')+note('数量留空时只记状态。到期前 3 天开始提醒。'),'stock',id)
  }
@@ -436,9 +459,9 @@ function click(a,id){
  case 'generate':return open('按菜单生成清单',grid(dateF('start','开始日期',d),dateF('end','结束日期',plus(d,6)))+note('按制作日计算未完成的菜品。手动调整和已购记录保留。'),'generate','','生成清单')
  case 'bill':{
    const x=lookup('buys',id)||{}
-   return open('采购支出',dateF('date','采购日',x.date||today())+num('amount','整笔总额 ¥',x.cents!=null?x.cents/100:'')+area('detail','明细（选填，每行名称和金额）',x.detail,'鸡蛋 15.50\n大米 65')+check('accept','明细合计不符时，以总额为准'),'bill',id)
+   return open('采购支出',dateF('date','采购日',x.date||today())+num('amount','整笔总额 ¥',x.cents!=null?x.cents/100:'')+area('detail','明细（选填，每行名称和金额）',x.detail,'鸡蛋 15.50\n大米 65')+check('accept','明细合计不符时，以总额为准')+house.paymentFields(x),'bill',id)
  }
- case 'sources':return open('食材参考热量',note('USDA FoodData Central · SR Legacy。下列为每 100 克参考千卡与 FDC 编号，米饭按熟重，其余依原条目。菜品配方为自编估算。')+Object.entries(nutrients).map(([n,[k,f]])=>row(n+'　'+k+' kcal',`<a target="_blank" rel="noreferrer" href="https://fdc.nal.usda.gov/food-details/${f}/nutrients">${f}</a>`)).join(''))
+ case 'sources':return open('食材参考热量',note('水煮鸡蛋参考哈佛大学餐饮标签，大号一枚约 78 kcal。包装千焦乘实际用量，除以 100 再除以 4.184。')+note('USDA FoodData Central · SR Legacy。下列为每 100 克参考千卡与 FDC 编号，米饭按熟重，其余依原条目。菜品配方为自编估算。')+Object.entries(nutrients).map(([n,[k,f]])=>row(n+'　'+k+' kcal',`<a target="_blank" rel="noreferrer" href="https://fdc.nal.usda.gov/food-details/${f}/nutrients">${f}</a>`)).join(''))
  case 'recipe':return recipeForm(id)
  case 'recipeView':{
    const x=recipeById(id)
@@ -486,6 +509,7 @@ document.addEventListener('submit',ev=>{
    return login(code,op==='join')
  }
  if(id)p.id=id
+ if(house.submit(op,p))return
  if(op==='assign'){p.slot=+id;p.date=d}
  if(op==='recipe')p.image=photo
  if(op==='profile')p.avatar=photo
@@ -493,6 +517,7 @@ document.addEventListener('submit',ev=>{
  if(op==='health')p.shared=fd.has('shared')
  if(op==='pack')p.extra=!lookup('meals',id).cooked
  if(op==='meal'||op==='propose'){
+   p.clearActual=fd.has('clearActual')
    const dish=p.dish&&recipeById(p.dish)
    if(dish&&String(dish.kcal)===p.kcal&&dish.method!=='手动')p.method='参考估算'
    if(!dish&&id){const old=lookup('meals',id);if(old?.kcal===+p.kcal&&old.method!=='手动')p.method='参考估算'}
@@ -501,6 +526,7 @@ document.addEventListener('submit',ev=>{
  save(op,p,()=>{if(op==='meal'){d=p.date;tab=1;sub=0;render()}if(op==='pack')go(1,4)})
 })
 document.addEventListener('input',ev=>{
+ if(data)house.input(ev.target)
  if(ev.target.id==='search')for(const k of $$('[data-search]'))k.hidden=!k.dataset.search.includes(ev.target.value.trim())
 })
 document.addEventListener('change',async ev=>{
