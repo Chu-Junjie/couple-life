@@ -6,8 +6,11 @@ const api='https://xhxmrnhvnlwunntiwgpq.supabase.co/functions/v1/table-sync'
 const base='https://chu-junjie.github.io/couple-life/', key='couple-life/device-v1'
 const secret=()=>[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,'0')).join('')
 const mask=/^[a-f0-9]{64}$/
-const h=new URLSearchParams(location.hash.slice(1))
-if(location.hash)history.replaceState(null,'',location.pathname)
+function takeLink(){
+ const h=new URLSearchParams(location.hash.slice(1))
+ if(location.hash)history.replaceState(null,'',location.pathname)
+ return h
+}
 let data=null,token='',busy=false,d=today(),tab=0,sub=0,who='',period=0,photo='',filter=0,formRev=null,offline=false,timer,polling=false,epoch=0,invite='',setup=false
 const me=()=>data.users.find(x=>x.id===data.me),user=id=>data.users.find(x=>x.id===id)
 const lookup=(k,id)=>data[k].find(x=>x.id===id)
@@ -99,7 +102,11 @@ async function login(code,join=false){
    const x=await request({token:t,op:join?'join':'read',p:join?{code}:{},id:crypto.randomUUID()})
    localStorage.setItem(key,t);token=t;sessionStorage.removeItem(key+'/pending')
    modal.close();receive(x)
- }catch(err){if(!modal.open)welcome(err.status?err.message:'连接失败，请检查网络并重新打开入口。');else error(err.status?err.message:'连接或保存身份失败，请检查网络与浏览器存储权限。')}
+ }catch(err){
+   if(!join&&err.status===403&&localStorage.getItem(key)===code)localStorage.removeItem(key)
+   if(!modal.open)welcome(err.status?err.message:'连接失败，请检查网络并重新打开入口。')
+   else error(err.status?err.message:'连接或保存身份失败，请检查网络与浏览器存储权限。')
+ }
  finally{busy=false;document.body.classList.remove('wait')}
 }
 async function refresh(force=false){
@@ -415,13 +422,21 @@ document.addEventListener('error',ev=>{if(ev.target.matches?.('img.avatar'))ev.t
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 window.addEventListener('pageshow',ev=>{if(ev.persisted)location.reload()})
 window.addEventListener('storage',ev=>{if(ev.key===key&&ev.newValue!==token)location.reload()})
-setInterval(()=>refresh(),10000)
-let saved=''
-try{saved=localStorage.getItem(key)||''}catch{}
-if(h.get('join')){welcome();if(saved)welcome('本浏览器已经保存了一个身份。请先备份并退出，再使用邀请。');else credentials(true,h.get('join'))}
-else if(h.get('open')&&mask.test(h.get('open'))){
- if(saved&&saved!==h.get('open'))welcome('本浏览器已有其他身份，请先备份并退出。')
- else login(h.get('open'))
+setInterval(()=>refresh(),12000)
+function enter(){
+ const h=takeLink()
+ let saved=''
+ try{saved=localStorage.getItem(key)||''}catch{}
+ const link=h.get('open'),join=h.get('join')
+ if(mask.test(saved)&&(join||link&&link!==saved)){
+   if(!data)login(saved)
+   toast('此浏览器已有身份，请先保存私人入口并退出，再使用其他链接。')
+   return
+ }
+ if(join){welcome();credentials(true,join);return}
+ if(mask.test(link))login(link)
+ else if(mask.test(saved))login(saved)
+ else welcome()
 }
-else if(mask.test(saved))login(saved)
-else welcome()
+window.addEventListener('hashchange',enter)
+enter()
